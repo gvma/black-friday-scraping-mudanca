@@ -31,7 +31,7 @@ jobs:
       - name: Período da Black Friday
         id: periodo
         run: |
-          if [ "$(date +%Y%m%d)" -gt 20261128 ]; then
+          if [ "$(date +%Y%m%d)" -gt 20261231 ]; then
             echo "Período encerrado — desative este workflow em Actions → Coleta de preços → ⋯ → Disable workflow." >> "$GITHUB_STEP_SUMMARY"
             echo "ativo=false" >> "$GITHUB_OUTPUT"
           else

@@ -1,6 +1,6 @@
 # Preços da mudança — Black Friday
 
-Acompanha preços de ar-condicionado (×2), robô aspirador, lava-louças, ventilador de teto e TV 65"
+Acompanha preços de ar-condicionado (×2), robô aspirador, lava-louças, ventilador de teto, TV 65" e cooktop a gás
 usando o [Zoom](https://www.zoom.com.br), que agrega Amazon, Magalu, Casas Bahia, Americanas,
 Fast Shop, Mercado Livre e outras. Só usa Python 3 padrão + `curl`.
 
@@ -8,7 +8,7 @@ Fast Shop, Mercado Livre e outras. Só usa Python 3 padrão + `curl`.
 
 ```bash
 python3 tracker.py              # coleta (~2 min), salva, exporta CSVs e gera relatorio.html
-python3 tracker.py --only ar    # só uma categoria: ar | robo | louca | ventilador | tv
+python3 tracker.py --only ar    # só uma categoria: ar | robo | louca | ventilador | tv | cooktop
 python3 tracker.py --dry-run    # mostra qual produto cada item encontra (para testar a watchlist)
 python3 tracker.py --report     # só regenera CSVs + relatório a partir do banco
 open relatorio.html
@@ -18,7 +18,7 @@ open relatorio.html
 
 O workflow `.github/workflows/coleta.yml` roda a cada 4 horas na nuvem do GitHub (Mac pode estar
 desligado), coleta, e faz commit de `dados/` e `relatorio.html` de volta no repositório.
-Depois de 28/11/2026 ele não coleta mais (desative em Actions → Coleta de preços → Disable).
+Depois de 31/12/2026 ele não coleta mais (desative em Actions → Coleta de preços → Disable).
 
 - **Ver o resumo da última coleta:** aba *Actions* → última execução → *Summary*.
 - **Rodar agora:** aba *Actions* → *Coleta de preços* → *Run workflow*.
