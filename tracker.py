@@ -127,15 +127,26 @@ def collect(con, items, dry_run=False):
             hit = find_product(item)
             time.sleep(DELAY)
             if not hit:
-                raise RuntimeError("nenhum produto casou com o padrão")
+                # sumiu da busca (ex.: esgotou)? tenta a página do produto já conhecido
+                prev = con.execute("""SELECT produto_id, nome, url FROM coletas WHERE item_id=? AND erro IS NULL
+                                      ORDER BY coleta_em DESC LIMIT 1""", (item["id"],)).fetchone()
+                if not prev:
+                    raise RuntimeError("nenhum produto casou com o padrão")
+                hit = {"sourceId": prev[0], "name": prev[1], "url": prev[2][len(ZOOM):], "price": None}
             row.update(produto_id=str(hit["sourceId"]), nome=hit["name"], url=ZOOM + hit["url"],
                        nota=hit.get("preciseRating"), n_avaliacoes=hit.get("ratingTotal"),
                        n_lojas=hit.get("storeCount"))
             if dry_run:
-                print(f"R$ {hit['price']:>9,.2f}  {hit['name'][:80]}")
+                price = f"R$ {hit['price']:>9,.2f}" if hit["price"] else "(fora da busca)"
+                print(f"{price}  {hit['name'][:80]}")
                 continue
             offers, days, tip = product_details(hit)
             time.sleep(DELAY)
+            for d in days:  # histórico vale mesmo se não houver oferta agora
+                con.execute("INSERT OR REPLACE INTO historico VALUES (?,?,?,?,?)",
+                            (row["produto_id"], item["id"], d["date"], round(d["price"], 2), str(d.get("merchantId"))))
+            if not offers and not hit.get("price"):
+                raise RuntimeError("sem ofertas no Zoom no momento (esgotado?)")
             if offers:
                 best = min(offers, key=lambda o: o["price"])
                 row.update(preco=best["price"], loja=best["sellerName"],
@@ -152,9 +163,6 @@ def collect(con, items, dry_run=False):
                 con.execute("INSERT INTO ofertas VALUES (?,?,?,?,?,?,?,?)",
                             (now, item["id"], o["sellerName"], int(bool(o.get("sellerIsMarketplace"))),
                              o["price"], o.get("totalPrice") or None, o.get("numParcels") or None, o.get("name")))
-            for d in days:
-                con.execute("INSERT OR REPLACE INTO historico VALUES (?,?,?,?,?)",
-                            (row["produto_id"], item["id"], d["date"], round(d["price"], 2), str(d.get("merchantId"))))
             print(f"R$ {row['preco']:>9,.2f}  ({row.get('loja')})  {row['nome'][:60]}")
         except Exception as e:  # um item com problema não derruba a coleta
             row["erro"] = str(e)[:300]
