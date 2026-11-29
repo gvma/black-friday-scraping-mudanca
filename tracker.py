@@ -70,19 +70,55 @@ def next_state(html):
     return json.loads(m.group(1))["props"]["initialReduxState"]
 
 
-def find_product(item):
-    """Busca no Zoom e devolve o hit que casa com o padrão do item."""
+# Anúncios de produto usado / não-novo. O Zoom não tem campo de condição, então
+# filtramos pelo título e por preço fora da curva (ver clean_offers).
+USED = re.compile(r"\b(usad[oa]s?|semi-?nov[oa]s?|recondicionad[oa]s?|reacondicionad[oa]s?|renewed|"
+                  r"refurbished|vitrine|mostru[áa]rio|open ?box|reembalad[oa]|de exposi[çc][ãa]o|"
+                  r"avariad[oa]|caixa danificada|com defeito|segunda m[ãa]o|outlet)\b", re.I)
+OUTLIER = 0.70  # oferta < 70% da próxima mais barata = suspeita (típico de usado/anúncio errado)
+# Lojas onde usados/recondicionados aparecem misturados com novos. A regra de preço só vale
+# para elas (e para vendedores de marketplace); varejistas diretos só vendem novo.
+USED_PRONE = re.compile(r"amazon|mercado ?livre|shopee|aliexpress|ebay|olx|enjoei|shein", re.I)
+
+
+def used_prone(o):
+    return bool(o.get("sellerIsMarketplace")) or bool(USED_PRONE.search(o.get("sellerName") or ""))
+
+
+def matches(item, name):
     cat = CATEGORIES[item["cat"]]
-    st = next_state(fetch(f"{ZOOM}/busca/{quote_plus(item['query'])}"))
-    hits = [h for h in st["hits"]["hits"] if h.get("type") == "product"]
     inc = re.compile(item["match"], re.I)
     req = re.compile(cat.get("require", ""), re.I)
     excl = [re.compile(x, re.I) for x in (cat.get("exclude"), item.get("exclude")) if x]
-    ok = [h for h in hits if inc.search(h["name"]) and req.search(h["name"])
-          and voltage_ok(h["name"]) and not any(e.search(h["name"]) for e in excl)]
+    return (inc.search(name) and req.search(name) and voltage_ok(name) and not USED.search(name)
+            and not any(e.search(name) for e in excl))
+
+
+def search(item):
+    st = next_state(fetch(f"{ZOOM}/busca/{quote_plus(item['query'])}"))
+    return [h for h in st["hits"]["hits"] if matches(item, h["name"])]
+
+
+def find_product(item):
+    """Busca no Zoom e devolve o produto (com página própria) que casa com o padrão do item."""
+    ok = [h for h in search(item) if h.get("type") == "product"]
     # mais lojas = produto "canônico" com mais ofertas; depois o mais barato
     ok.sort(key=lambda h: (-(h.get("storeCount") or 0), h.get("price") or 1e9))
     return ok[0] if ok else None
+
+
+def loose_offers(item):
+    """Para itens sem página de produto no Zoom: ofertas avulsas da busca, no formato das ofertas."""
+    out = []
+    for h in search(item):
+        if h.get("type") != "offer":
+            continue
+        inst = h.get("installments") or {}
+        out.append({"sellerName": h.get("merchantName") or (h.get("bestOffer") or {}).get("merchantName"),
+                    "price": h["price"], "totalPrice": inst.get("total_value"),
+                    "numParcels": inst.get("amount_months"), "name": h["name"],
+                    "sellerIsMarketplace": h.get("marketplace")})
+    return out
 
 
 def product_details(hit):
@@ -92,6 +128,19 @@ def product_details(hit):
     days = (st.get("priceHistory", {}).get("priceHistory", {}).get(pid) or {}).get("days") or []
     tip = ((st.get("priceTip", {}).get(pid) or {}).get("priceTip") or {})
     return offers, days, tip
+
+
+def clean_offers(offers):
+    """Separa ofertas confiáveis das suspeitas de usado. Devolve (boas, [(oferta, motivo)])."""
+    good, bad = [], []
+    for o in offers:
+        (bad.append((o, "título indica usado/recondicionado")) if USED.search(o.get("name") or "")
+         else good.append(o))
+    good.sort(key=lambda o: o["price"])
+    while len(good) >= 2 and good[0]["price"] < OUTLIER * good[1]["price"] and used_prone(good[0]):
+        o = good.pop(0)
+        bad.append((o, f"{(1 - o['price'] / good[0]['price']) * 100:.0f}% abaixo da próxima loja — possível usado"))
+    return good, bad
 
 
 # ----------------------------------------------------------------- banco
@@ -104,7 +153,7 @@ CREATE TABLE IF NOT EXISTS coletas (
   PRIMARY KEY (coleta_em, item_id));
 CREATE TABLE IF NOT EXISTS ofertas (
   coleta_em TEXT, item_id TEXT, loja TEXT, marketplace INTEGER, preco REAL,
-  preco_parcelado REAL, parcelas INTEGER, titulo TEXT);
+  preco_parcelado REAL, parcelas INTEGER, titulo TEXT, suspeita TEXT);
 CREATE TABLE IF NOT EXISTS historico (
   produto_id TEXT, item_id TEXT, data TEXT, preco REAL, loja_id TEXT,
   PRIMARY KEY (produto_id, data));
@@ -115,6 +164,8 @@ def db():
     DATA.mkdir(exist_ok=True)
     con = sqlite3.connect(DB_PATH)
     con.executescript(SCHEMA)
+    if "suspeita" not in [c[1] for c in con.execute("PRAGMA table_info(ofertas)")]:
+        con.execute("ALTER TABLE ofertas ADD COLUMN suspeita TEXT")  # bancos antigos
     return con
 
 
@@ -124,46 +175,76 @@ def collect(con, items, dry_run=False):
         print(f"[{n}/{len(items)}] {item['id']:<28}", end=" ", flush=True)
         row = {"coleta_em": now, "item_id": item["id"], "categoria": item["cat"], "erro": None}
         try:
-            hit = find_product(item)
-            time.sleep(DELAY)
-            if not hit:
-                # sumiu da busca (ex.: esgotou)? tenta a página do produto já conhecido
-                prev = con.execute("""SELECT produto_id, nome, url FROM coletas WHERE item_id=? AND erro IS NULL
-                                      ORDER BY coleta_em DESC LIMIT 1""", (item["id"],)).fetchone()
-                if not prev:
-                    raise RuntimeError("nenhum produto casou com o padrão")
-                hit = {"sourceId": prev[0], "name": prev[1], "url": prev[2][len(ZOOM):], "price": None}
-            row.update(produto_id=str(hit["sourceId"]), nome=hit["name"], url=ZOOM + hit["url"],
-                       nota=hit.get("preciseRating"), n_avaliacoes=hit.get("ratingTotal"),
-                       n_lojas=hit.get("storeCount"))
-            if dry_run:
-                price = f"R$ {hit['price']:>9,.2f}" if hit["price"] else "(fora da busca)"
-                print(f"{price}  {hit['name'][:80]}")
-                continue
-            offers, days, tip = product_details(hit)
-            time.sleep(DELAY)
-            for d in days:  # histórico vale mesmo se não houver oferta agora
-                con.execute("INSERT OR REPLACE INTO historico VALUES (?,?,?,?,?)",
-                            (row["produto_id"], item["id"], d["date"], round(d["price"], 2), str(d.get("merchantId"))))
-            if not offers and not hit.get("price"):
-                raise RuntimeError("sem ofertas no Zoom no momento (esgotado?)")
-            if offers:
-                best = min(offers, key=lambda o: o["price"])
+            days, tip = [], {}
+            if item.get("offers_only"):
+                # sem página de produto: usa as ofertas avulsas e monta o histórico com as nossas coletas
+                offers = loose_offers(item)
+                time.sleep(DELAY)
+                row.update(produto_id="item:" + item["id"], nome=item.get("name") or item["id"],
+                           url=f"{ZOOM}/busca/{quote_plus(item['query'])}")
+                hit = {"price": None}
+                if dry_run:
+                    print(f"{len(offers)} oferta(s) avulsa(s): " +
+                          ", ".join(f"{o['sellerName']} R$ {o['price']:,.2f}" for o in offers[:4]))
+                    continue
+            else:
+                hit = find_product(item)
+                time.sleep(DELAY)
+                if not hit:
+                    # sumiu da busca (ex.: esgotou)? tenta a página do produto já conhecido
+                    prev = con.execute("""SELECT produto_id, nome, url FROM coletas WHERE item_id=? AND erro IS NULL
+                                          ORDER BY coleta_em DESC LIMIT 1""", (item["id"],)).fetchone()
+                    if not prev or prev[0].startswith("item:"):
+                        raise RuntimeError("nenhum produto casou com o padrão")
+                    hit = {"sourceId": prev[0], "name": prev[1], "url": prev[2][len(ZOOM):], "price": None}
+                row.update(produto_id=str(hit["sourceId"]), nome=hit["name"], url=ZOOM + hit["url"],
+                           nota=hit.get("preciseRating"), n_avaliacoes=hit.get("ratingTotal"),
+                           n_lojas=hit.get("storeCount"))
+                if dry_run:
+                    price = f"R$ {hit['price']:>9,.2f}" if hit["price"] else "(fora da busca)"
+                    print(f"{price}  {hit['name'][:80]}")
+                    continue
+                offers, days, tip = product_details(hit)
+                time.sleep(DELAY)
+
+            good, bad = clean_offers(offers)
+            for o, why in [(o, None) for o in good] + bad:
+                con.execute("INSERT INTO ofertas VALUES (?,?,?,?,?,?,?,?,?)",
+                            (now, item["id"], o["sellerName"], int(bool(o.get("sellerIsMarketplace"))),
+                             o["price"], o.get("totalPrice") or None, o.get("numParcels") or None,
+                             o.get("name"), why))
+            if not good and not (hit.get("price") and not bad):
+                raise RuntimeError("sem ofertas no Zoom no momento (esgotado?)" if not bad else
+                                   "só há ofertas suspeitas de usado: " + "; ".join(
+                                       f"{o['sellerName']} R$ {o['price']:,.2f}" for o, _ in bad))
+            if good:
+                best = good[0]
                 row.update(preco=best["price"], loja=best["sellerName"],
                            preco_parcelado=best.get("totalPrice") or None,
-                           parcelas=best.get("numParcels") or None, n_lojas=len({o["sellerName"] for o in offers}))
+                           parcelas=best.get("numParcels") or None, n_lojas=len({o["sellerName"] for o in good}))
+            else:  # página sem lista de ofertas, mas a busca trouxe preço
+                row.update(preco=hit["price"], loja=(hit.get("bestOffer") or {}).get("merchantName"))
+
+            if item.get("offers_only"):  # histórico próprio: menor preço do dia
+                today = now[:10]
+                con.execute("""INSERT INTO historico VALUES (?,?,?,?,?) ON CONFLICT(produto_id, data)
+                               DO UPDATE SET preco=MIN(preco, excluded.preco)""",
+                            (row["produto_id"], item["id"], today, row["preco"], row["loja"]))
             else:
-                row.update(preco=hit.get("price"), loja=(hit.get("bestOffer") or {}).get("merchantName"))
-            prices = [d["price"] for d in days if d.get("price")]
+                for d in days:
+                    con.execute("INSERT OR REPLACE INTO historico VALUES (?,?,?,?,?)",
+                                (row["produto_id"], item["id"], d["date"], round(d["price"], 2),
+                                 str(d.get("merchantId"))))
+            # estatísticas ignoram dias com preço "bom demais" (oferta de usado que entrou no histórico do Zoom)
+            prices = [p for (p,) in con.execute("SELECT preco FROM historico WHERE produto_id=? AND data >= date(?, '-40 day')",
+                                                 (row["produto_id"], now[:10]))
+                      if p >= OUTLIER * row["preco"]]
             if prices:
                 row.update(min_40d=round(min(prices), 2), mediana_40d=round(median(prices), 2),
                            max_40d=round(max(prices), 2))
             row["dica_zoom"] = tip.get("description")
-            for o in offers:
-                con.execute("INSERT INTO ofertas VALUES (?,?,?,?,?,?,?,?)",
-                            (now, item["id"], o["sellerName"], int(bool(o.get("sellerIsMarketplace"))),
-                             o["price"], o.get("totalPrice") or None, o.get("numParcels") or None, o.get("name")))
-            print(f"R$ {row['preco']:>9,.2f}  ({row.get('loja')})  {row['nome'][:60]}")
+            flag = f"  [{len(bad)} oferta(s) suspeita(s) ignorada(s)]" if bad else ""
+            print(f"R$ {row['preco']:>9,.2f}  ({row.get('loja')})  {row['nome'][:60]}{flag}")
         except Exception as e:  # um item com problema não derruba a coleta
             row["erro"] = str(e)[:300]
             print("ERRO:", row["erro"])
@@ -285,7 +366,7 @@ td.num{white-space:nowrap}a{color:var(--fg);text-decoration-color:var(--border)}
 .badge.good{background:var(--good-bg);color:var(--good)}.badge.bad{background:var(--bad-bg);color:var(--bad)}
 .tips{margin:4px 0 10px;padding-left:18px;color:var(--muted);font-size:13px}
 .basket ul{list-style:none;padding:0;margin:8px 0}.basket li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed var(--border)}
-.basket .sum{font-size:18px;text-align:right}.warn{color:var(--bad);font-size:13px}
+.basket .sum{font-size:18px;text-align:right}.sus{color:var(--bad);font-size:12px;margin-top:4px}.warn{color:var(--bad);font-size:13px}
 nav{margin:0 0 14px;font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
 nav a{color:var(--accent);text-decoration:none}
 .runs td,.runs th{white-space:nowrap}.up{color:var(--bad)}.down{color:var(--good)}
@@ -296,12 +377,18 @@ def esc(s):
     return (str(s) if s is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
 
 
+def basket_pick(cat, rs):
+    """Item da categoria que entra na cesta: o fixado em watchlist (basket_item) ou o melhor custo-benefício."""
+    fixed = CATEGORIES[cat].get("basket_item")
+    return next((r for r in rs if r["item_id"] == fixed), rs[0])
+
+
 def basket_of(rows):
-    """Cesta sugerida: melhor custo-benefício de cada categoria (rows já vem ordenado)."""
-    best = {}
+    """Cesta sugerida: um item por categoria (rows já vem ordenado por custo-benefício)."""
+    cats = {}
     for r in rows:
-        best.setdefault(r["categoria"], r)
-    return list(best.values())
+        cats.setdefault(r["categoria"], []).append(r)
+    return [basket_pick(c, rs) for c, rs in cats.items()]
 
 
 def html_report(con, rows, out=REPORT, upto=None, nav=""):
@@ -316,13 +403,17 @@ def html_report(con, rows, out=REPORT, upto=None, nav=""):
         rs = [r for r in rows if r["categoria"] == cat]
         if not rs:
             continue
-        best = rs[0]
+        best = basket_pick(cat, rs)
         basket.append(best)
         trs = []
         for r in rs:
-            offers = con.execute("SELECT loja, preco FROM ofertas WHERE coleta_em=? AND item_id=? ORDER BY preco",
-                                 (r["coleta_em"], r["item_id"])).fetchall()
-            ofs = "<br>".join(f"{esc(l)}: {brl(p)}" for l, p in offers[:4])
+            offers = con.execute("""SELECT loja, preco, suspeita FROM ofertas WHERE coleta_em=? AND item_id=?
+                                    ORDER BY suspeita IS NOT NULL, preco""", (r["coleta_em"], r["item_id"])).fetchall()
+            ofs = "<br>".join([f"{esc(l)}: {brl(p)}" for l, p, w in offers if not w][:4])
+            sus = [(l, p, w) for l, p, w in offers if w]
+            if sus:
+                ofs += "".join(f'<div class="sus" title="{esc(w)}">⚠ {esc(l)}: <s>{brl(p)}</s> ignorada</div>'
+                               for l, p, w in sus[:3])
             badge = {"menor preço em 40 dias": "good", "abaixo do normal": "good",
                      "acima do normal — espere": "bad"}.get(r["veredito"], "")
             delta = "" if r["vs_mediana_pct"] is None else f'{r["vs_mediana_pct"]:+.1f}% vs mediana'
@@ -357,9 +448,11 @@ def html_report(con, rows, out=REPORT, upto=None, nav=""):
 {nav}<h1>Preços da mudança — Black Friday</h1>
 <div class="muted">Coleta: {esc(last)} · {n_coletas} coleta(s) no banco · fonte: Zoom (agrega Amazon, Magalu, Casas Bahia, Americanas, Fast Shop e outras)</div>
 {err_html}
-<div class="basket"><h2>Cesta sugerida (melhor custo-benefício de cada categoria)</h2><ul>{basket_li}</ul>
+<div class="basket"><h2>Cesta sugerida (um item por categoria)</h2><ul>{basket_li}</ul>
 <div class="sum">Total: <b>{brl(total)}</b></div>
-<div class="muted">Custo-benefício = qualidade² ÷ preço, normalizado para 100 no melhor da categoria. A nota de qualidade é um julgamento editável em watchlist.py.
+<div class="muted">Cada categoria entra com o melhor custo-benefício, exceto onde a watchlist fixa um item (ex.: o tamanho de TV escolhido).
+Ofertas com cara de usado (título ou preço muito abaixo das outras lojas) são ignoradas e aparecem com ⚠.
+Custo-benefício = qualidade² ÷ preço, normalizado para 100 no melhor da categoria. A nota de qualidade é um julgamento editável em watchlist.py.
 "Momento" compara o preço de agora com os últimos 40 dias — é o que denuncia a "metade do dobro".</div></div>
 {''.join(sections)}
 </main></body></html>"""
@@ -489,11 +582,8 @@ def notify(con, rows):
 def markdown_summary(con, rows, path):
     """Resumo em Markdown (usado como resumo do job no GitHub Actions)."""
     drops, good, errors = highlights(con, rows)
-    basket = {}
-    for r in rows:  # rows já vem ordenado por custo-benefício dentro da categoria
-        basket.setdefault(r["categoria"], r)
     out = [f"## Preços da mudança — {max((r['coleta_em'] for r in rows), default='')}", "",
-           f"**Cesta sugerida:** {brl(sum(r['total'] for r in basket.values()))}", ""]
+           f"**Cesta sugerida:** {brl(sum(r['total'] for r in basket_of(rows)))}", ""]
     if drops:
         out += ["### Quedas desde a coleta anterior (≥ 3%)", ""]
         out += [f"- {i}: {brl(b)} → **{brl(n)}** ({(n / b - 1) * 100:+.1f}%)" for i, b, n in drops]

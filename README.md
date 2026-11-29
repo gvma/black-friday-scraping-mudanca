@@ -1,6 +1,7 @@
 # Preços da mudança — Black Friday
 
-Acompanha preços de ar-condicionado (×2), robô aspirador, lava-louças, ventilador de teto, TV 65" e cooktop a gás
+Acompanha preços de robô aspirador, ventilador de teto, cooktop a gás, lava-louças 14 serviços,
+TV Samsung Mini LED M75H (55", 65" e 75") e soundbar Samsung Q600H
 usando o [Zoom](https://www.zoom.com.br), que agrega Amazon, Magalu, Casas Bahia, Americanas,
 Fast Shop, Mercado Livre e outras. Só usa Python 3 padrão + `curl`.
 
@@ -8,7 +9,7 @@ Fast Shop, Mercado Livre e outras. Só usa Python 3 padrão + `curl`.
 
 ```bash
 python3 tracker.py              # coleta (~2 min), salva, exporta CSVs e gera relatorio.html
-python3 tracker.py --only ar    # só uma categoria: ar | robo | louca | ventilador | tv | cooktop
+python3 tracker.py --only ar    # só uma categoria: robo | ventilador | cooktop | louca | tv | soundbar
 python3 tracker.py --dry-run    # mostra qual produto cada item encontra (para testar a watchlist)
 python3 tracker.py --report     # só regenera CSVs + relatório a partir do banco
 open relatorio.html
@@ -29,6 +30,12 @@ Depois de 31/12/2026 ele não coleta mais (desative em Actions → Coleta de pre
   Para gerar o site localmente: `python3 tracker.py --report --site _site`.
 
 Só considera aparelhos 220 V (descarta anúncios marcados 110/127 V).
+
+**Evitar usados:** o Zoom não informa a condição do produto, então o script descarta ofertas
+(1) cujo título indica usado, seminovo, recondicionado, vitrine, open box, mostruário etc. e
+(2) de Amazon, Mercado Livre, Shopee ou vendedores de marketplace que estejam mais de 30% abaixo
+da próxima loja. As descartadas aparecem riscadas com ⚠ no relatório. Não é infalível:
+confira a condição na página da loja antes de comprar.
 
 ## Arquivos
 
