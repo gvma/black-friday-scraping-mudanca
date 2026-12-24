@@ -2146,3 +2146,32 @@
 2026-12-23 15:55;vent-ventisol-aires-inv;ventilador;13452284;Ventilador de Teto Aires Branco Inverter Bivolt - Ventisol, Bivolt;https://www.zoom.com.br/ventilador-circulador/ventilador-de-teto-aires-branco-inverter-bivolt-ventisol-bivolt;274.41;Magazine Luiza;304.9;2;1;;;207.68;269.91;274.41;REGULAR_PRICE;
 2026-12-23 15:55;vent-ventisol-fenix-inv;ventilador;12557289;Ventilador de Teto Ventisol Fênix Inverter Controle Remoto Led Integrada - Bivolt;https://www.zoom.com.br/ventilador-circulador/ventilador-de-teto-ventisol-fenix-inverter-controle-remoto-led-integrada-bivolt;289.0;Magazine Luiza;340.0;2;1;;;279.0;289.0;309.0;REGULAR_PRICE;
 2026-12-23 15:55;vent-ventisol-legacy-inv;ventilador;13407017;Ventilador de Teto Ventisol Legacy Inverter LED Controle Remoto Branco;https://www.zoom.com.br/ventilador-circulador/ventilador-de-teto-ventisol-legacy-inverter-led-controle-remoto-branco;267.84;Magazine Luiza;297.6;2;3;4.1;10;221.0;246.05;259.0;BAD_PRICE;
+2026-12-23 21:10;cook-brastemp-bds75ae;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+brastemp+bds75ae
+2026-12-23 21:10;cook-brastemp-gourmand;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+brastemp+gourmand+bdk75dr
+2026-12-23 21:10;cook-consul-cd075ae;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+consul+facilite+cd075ae
+2026-12-23 21:10;cook-dako-supreme-4;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+dako+supreme+tripla+chama+4+bocas
+2026-12-23 21:10;cook-dako-supreme-5;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+dako+supreme+tripla+chama+5+bocas
+2026-12-23 21:10;cook-electrolux-ie80p;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+electrolux+ie80p
+2026-12-23 21:10;cook-fischer-1743;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+fischer+tripla+chama+5+bocas
+2026-12-23 21:10;cook-fischer-infinity;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+fischer+infinity+5+bocas
+2026-12-23 21:10;cook-suggar-fg5535;cooktop;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/cooktop+suggar+fg5535fvp
+2026-12-23 21:10;louca-brastemp-blf60;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+brastemp+blf60
+2026-12-23 21:10;louca-electrolux-lp14e;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+electrolux+lp14e
+2026-12-23 21:10;louca-electrolux-ls14e;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+electrolux+ls14e
+2026-12-23 21:10;louca-midea-dwa14;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+midea+dwa14
+2026-12-23 21:10;louca-midea-dwa14s;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+midea+dwa14s
+2026-12-23 21:10;louca-samsung-dw60c7050;louca;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/lava+lou%C3%A7as+samsung+dw60c7050fs
+2026-12-23 21:10;robo-electrolux-erb80;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+electrolux+erb80
+2026-12-23 21:10;robo-kabum-700;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+kabum+smart+700
+2026-12-23 21:10;robo-midea-m7;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+midea+connectlaser+m7
+2026-12-23 21:10;robo-xiaomi-h40;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+xiaomi+h40
+2026-12-23 21:10;robo-xiaomi-s40c;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+xiaomi+s40c
+2026-12-23 21:10;robo-xiaomi-x20;robo;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/robo+aspirador+xiaomi+x20
+2026-12-23 21:10;soundbar-samsung-q600h;soundbar;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/hw-q600h
+2026-12-23 21:10;tv-samsung-m75h-55;tv;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/samsung+mini+led+m75h+55
+2026-12-23 21:10;tv-samsung-m75h-65;tv;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/samsung+mini+led+m75h+65
+2026-12-23 21:10;tv-samsung-m75h-75;tv;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/samsung+mini+led+m75h+75
+2026-12-23 21:10;vent-arno-ultimate;ventilador;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/ventilador+de+teto+arno+ultimate
+2026-12-23 21:10;vent-ventisol-aires-inv;ventilador;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/ventilador+de+teto+ventisol+aires+inverter
+2026-12-23 21:10;vent-ventisol-fenix-inv;ventilador;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/ventilador+de+teto+ventisol+fenix+inverter
+2026-12-23 21:10;vent-ventisol-legacy-inv;ventilador;;;;;;;;;;;;;;;falhou (403): https://www.zoom.com.br/busca/ventilador+de+teto+ventisol+legacy+inverter
